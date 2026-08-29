@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Three.js 3D Physics Studio & Statistical Workbench - Coin Dynamics & DHM Mechanics</title>
+    <link rel="stylesheet" href="styles.css" />
+    <!-- THREE.JS WEBGL ENGINE -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  </head>
+  <body>
+    <div class="studio-app">
+      <!-- TOP NAVIGATION BAR -->
+      <header class="studio-nav">
+        <div class="nav-brand">
+          <span class="brand-icon">🪙</span>
+          <div>
+            <h1>Three.js 3D Physics Studio & Statistical Workbench</h1>
+            <p class="brand-sub">Real-World Classical Mechanics, DHM Wobble, Magnus Drift & WebGL PBR Stage</p>
+          </div>
+        </div>
+        <div class="nav-actions">
+          <button id="soundToggleBtn" class="btn-nav" title="Toggle Sound FX">🔊 Sound FX: ON</button>
+          <button id="exportPngSnapshot" class="btn-nav btn-highlight" title="Export High-Res PNG Viewport Snapshot">📸 Snapshot PNG</button>
+          <span class="pill-badge">WebGL PBR</span>
+          <span class="pill-badge">RK4 Integrator</span>
+          <span class="pill-badge">Magnus Drift</span>
+          <span class="pill-badge">DHM Wobble</span>
+        </div>
+      </header>
+
+      <!-- MAIN FLUID DASHBOARD LAYOUT -->
+      <main class="dashboard-container">
+        <!-- LEFT PRIMARY STAGE & CHARTS COLUMN -->
+        <section class="dash-col main-stage-col">
+          <!-- 3D VIEWPORT CONTAINER -->
+          <div class="viewport-card">
+            <div class="card-header">
+              <span class="card-title">Three.js WebGL 3D Flight Viewport & Vector Fields</span>
+              <div class="camera-controls">
+                <button id="camOrbitBtn" class="btn-sm active">Orbit Cam</button>
+                <button id="camFollowBtn" class="btn-sm">Follow Cam</button>
+                <button id="camTopBtn" class="btn-sm">Top Cam</button>
+                <button id="resetCamBtn" class="btn-sm">Reset View</button>
+              </div>
+            </div>
+
+            <div class="canvas-wrap-3d">
+              <canvas id="coin3DCanvas"></canvas>
+              
+              <!-- FLOATING HUD OVERLAY -->
+              <div class="hud-overlay">
+                <div class="hud-badges">
+                  <span id="hudOutcomeBadge" class="hud-chip chip-gold">OUTCOME: HEADS</span>
+                  <span id="hudStateBadge" class="hud-chip chip-cyan">CLEAN LANDING</span>
+                  <span id="hudTimeBadge" class="hud-chip chip-blue">t: 0.000s</span>
+                  <span id="hudGhostBadge" class="hud-chip chip-red" style="display: none;">GHOST OVERLAY ACTIVE</span>
+                </div>
+
+                <div class="hud-vector-bar">
+                  <label class="v-toggle"><input type="checkbox" id="toggleVelVector" checked /><span class="dot-green"></span> Velocity v</label>
+                  <label class="v-toggle"><input type="checkbox" id="toggleSpinVector" checked /><span class="dot-gold"></span> Angular L</label>
+                  <label class="v-toggle"><input type="checkbox" id="toggleNormalVector" checked /><span class="dot-cyan"></span> Normal n</label>
+                  <label class="v-toggle"><input type="checkbox" id="toggleDragVector" checked /><span class="dot-red"></span> Drag F_d</label>
+                  <label class="v-toggle"><input type="checkbox" id="toggleMagnusVector" checked /><span class="dot-purple"></span> Magnus F_M</label>
+                  <label class="v-toggle"><input type="checkbox" id="toggleRibbon" checked /><span class="dot-blue"></span> 3D Ribbon Trail</label>
+                  <label class="v-toggle"><input type="checkbox" id="toggleGhostCoin" /><span class="dot-red"></span> 3D Ghost Coin Overlay</label>
+                </div>
+              </div>
+            </div>
+
+            <!-- PLAYBACK CONTROLLER DOCK -->
+            <div class="playback-dock">
+              <button id="playPauseBtn" class="btn-dock" title="Play/Pause">⏸</button>
+              <button id="stepBackBtn" class="btn-dock" title="Step Back">⏮</button>
+              <button id="stepFwdBtn" class="btn-dock" title="Step Forward">⏭</button>
+              <input type="range" id="timeScrubber" min="0" max="100" value="100" step="0.1" class="dock-scrubber" />
+              <span id="timeDisplay" class="dock-time">0.000s</span>
+              <select id="speedSelect" class="dock-speed">
+                <option value="0.1">0.1x (Slow-Mo)</option>
+                <option value="0.25">0.25x</option>
+                <option value="0.5">0.5x</option>
+                <option value="1.0" selected>1.0x (Real Time)</option>
+                <option value="2.0">2.0x</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- DYNAMIC MOTION & KINEMATICS CHARTS CARD -->
+          <div class="chart-card">
+            <div class="card-header">
+              <span class="card-title">Trajectory & Kinematics Telemetry</span>
+              <div class="chart-options">
+                <select id="chartMode" class="field-select">
+                  <option value="time">Time Domain (y, v, ω, Energy)</option>
+                  <option value="euler">3D Euler Angle Kinematics (θ, φ, ψ)</option>
+                  <option value="energy">Energy Loss Waterfall (E_pot, E_kt, E_kr, W_d)</option>
+                  <option value="phaseYV">Phase Space: Height vs Velocity (y - v_y)</option>
+                  <option value="phaseRot">Phase Space: Angle vs Spin (θ - ω)</option>
+                </select>
+                <button id="exportCsv" class="btn-sm">Export Trajectory CSV</button>
+              </div>
+            </div>
+            <div class="canvas-wrap-chart">
+              <canvas id="motionChart"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT CONTROL DESK & STATISTICAL ANALYTICS COLUMN -->
+        <aside class="dash-col side-analytics-col">
+          <!-- LAUNCH CONTROLS ACCORDION CARD -->
+          <div class="card-box accordion-box">
+            <div class="accordion-header" id="controlsHeader">
+              <span class="card-title">⚡ Physics Controls & Launch Desk</span>
+              <span class="accordion-icon">▼</span>
+            </div>
+            <div class="accordion-body" id="controlsBody">
+              <div class="field-grid">
+                <label class="field">
+                  <span>Environment</span>
+                  <select id="envPreset">
+                    <option value="earth" selected>Earth Sea Level</option>
+                    <option value="denver">Denver Altitude</option>
+                    <option value="vacuum">Vacuum Chamber</option>
+                    <option value="moon">Moon Base</option>
+                    <option value="mars">Mars Surface</option>
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span>Coin Preset</span>
+                  <select id="coinPreset">
+                    <option value="usQuarter" selected>US Quarter (5.67g, R=12.1mm)</option>
+                    <option value="euro1">Euro 1€ (7.50g, R=11.6mm)</option>
+                    <option value="inr10">Indian ₹10 (7.71g, R=13.5mm)</option>
+                    <option value="ukPound">UK £1 (8.75g, R=11.7mm)</option>
+                    <option value="thickToken">Thick Token (12g, t=5.0mm)</option>
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span>Metal Density</span>
+                  <select id="metalMaterial">
+                    <option value="cupronickel" selected>Cupronickel (8.90 g/cm³)</option>
+                    <option value="gold">Pure Gold 24K (19.32 g/cm³)</option>
+                    <option value="silver">Sterling Silver (10.49 g/cm³)</option>
+                    <option value="copper">Solid Copper (8.96 g/cm³)</option>
+                    <option value="aluminum">Aluminum (2.70 g/cm³)</option>
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span>Landing Surface</span>
+                  <select id="surfacePreset">
+                    <option value="concrete" selected>Hard Concrete (e=0.65)</option>
+                    <option value="wood">Hardwood Floor (e=0.50)</option>
+                    <option value="felt">Casino Felt (e=0.25)</option>
+                    <option value="rubber">Rubber Mat (e=0.75)</option>
+                    <option value="ideal">No-Bounce Rigid (e=0.00)</option>
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span>Launch Style</span>
+                  <select id="tossPreset">
+                    <option value="normal" selected>Normal Flip (4.5 m/s, 65 rad/s)</option>
+                    <option value="gentle">Gentle Flip (2.5 m/s, 35 rad/s)</option>
+                    <option value="fast">High-Spin Flip (7.0 m/s, 120 rad/s)</option>
+                    <option value="wobbly">High-Wobble Flip (α = 25°)</option>
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span>Starting Face</span>
+                  <select id="startFace">
+                    <option value="heads">Heads Up</option>
+                    <option value="tails">Tails Up</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="toggle-mode" role="group">
+                <label><input type="radio" name="vMode" value="velocity" checked /> Velocity (v0)</label>
+                <label><input type="radio" name="vMode" value="impulse" /> Force Impulse</label>
+              </div>
+
+              <div class="field-grid">
+                <label class="field"><span>Vertical v0 (m/s)</span><input type="number" id="v0" value="4.5" step="0.1" min="0.1" max="25" /></label>
+                <label class="field"><span>Force F (N)</span><input type="number" id="force" value="15" step="0.1" disabled /></label>
+                <label class="field"><span>Impulse Δt (s)</span><input type="number" id="impulseTime" value="0.05" step="0.005" disabled /></label>
+                <label class="field"><span>Spin ω0 (rad/s)</span><input type="number" id="omega" value="65" step="1" min="0" max="300" /></label>
+                <label class="field"><span>Wobble Nutation α (°)</span><input type="number" id="wobble" value="12" step="1" min="0" max="45" /></label>
+                <label class="field"><span>Release Height h (m)</span><input type="number" id="height" value="1.5" step="0.05" min="0.1" max="20" /></label>
+                <label class="field"><span>Crosswind w (m/s)</span><input type="number" id="crosswind" value="1.5" step="0.5" min="0" max="15" /></label>
+                <label class="field"><span>Magnus Coeff S0</span><input type="number" id="magnusCoeff" value="0.0005" step="0.0001" min="0" max="0.005" /></label>
+                <label class="field"><span>Coin Mass m (g)</span><input type="number" id="mass" value="5.67" step="0.1" min="0.5" max="50" /></label>
+                <label class="field"><span>Coin Radius R (mm)</span><input type="number" id="radius" value="12.13" step="0.1" min="5" max="40" /></label>
+                <label class="field"><span>Thickness t (mm)</span><input type="number" id="thickness" value="1.75" step="0.05" min="0.5" max="15" /></label>
+                <label class="field"><span>Gravity g (m/s²)</span><input type="number" id="gravity" value="9.81" step="0.01" /></label>
+                <label class="field"><span>Air Density ρ (kg/m³)</span><input type="number" id="airDensity" value="1.225" step="0.01" min="0" /></label>
+                <label class="field"><span>Restitution e</span><input type="number" id="restitution" value="0.65" step="0.05" min="0" max="0.95" /></label>
+                <label class="field"><span>Friction μ</span><input type="number" id="friction" value="0.50" step="0.05" min="0" max="1.0" /></label>
+              </div>
+
+              <button id="predict" class="btn-launch">⚡ Launch 3D Simulation</button>
+            </div>
+          </div>
+
+          <!-- TABBED STATISTICAL & ANALYTICS WORKBENCH CARD -->
+          <div class="card-box inspector-card">
+            <!-- TAB HEADERS -->
+            <nav class="inspector-tabs">
+              <button class="tab-btn active" data-tab="tabTelemetry">Telemetry & Bias</button>
+              <button class="tab-btn" data-tab="tabDiaconis">Diaconis Curve</button>
+              <button class="tab-btn" data-tab="tabBasin">Basin Map</button>
+              <button class="tab-btn" data-tab="tabMonteCarlo">Monte Carlo & Histogram</button>
+              <button class="tab-btn" data-tab="tabChaos">Chaos Inspector</button>
+              <button class="tab-btn" data-tab="tabChallenge">Challenge Mode</button>
+            </nav>
+
+            <!-- TAB 1: TELEMETRY & DHM BIAS -->
+            <div id="tabTelemetry" class="tab-content active">
+              <div class="outcome-hero">
+                <p class="outcome-label">Landing Face Outcome</p>
+                <h2 id="outcome" class="outcome-val">HEADS</h2>
+                <div class="badge-stack">
+                  <span id="dhmBiasBadge" class="badge badge-gold">DHM Same-Face Bias: 51.3%</span>
+                  <span id="landingStateBadge" class="badge badge-cyan">Clean Landing</span>
+                </div>
+              </div>
+
+              <!-- COMPARE MODE OVERLAY -->
+              <div class="compare-box">
+                <label class="compare-label">
+                  <input type="checkbox" id="compareMode" />
+                  Enable Compare Mode & Ghost Coin
+                </label>
+                <div id="compareGrid" class="compare-inputs">
+                  <label class="field"><span>Δ v0 (m/s)</span><input type="number" id="deltaV0" value="0.2" step="0.1" /></label>
+                  <label class="field"><span>Δ ω0 (rad/s)</span><input type="number" id="deltaOmega" value="5" step="1" /></label>
+                  <label class="field"><span>Δ Wobble (°)</span><input type="number" id="deltaWobble" value="3" step="1" /></label>
+                </div>
+                <div id="compareCard" class="compare-result-card">
+                  <span class="sub-label">Compare Outcome</span>
+                  <p id="outcomeCompare" class="compare-val">—</p>
+                  <p id="compareSummary" class="note">—</p>
+                </div>
+              </div>
+
+              <!-- METRICS GRID -->
+              <div class="telemetry-grid">
+                <div class="metric-item"><span class="m-label">Flight Time</span><span id="timeFlight" class="m-val">—</span></div>
+                <div class="metric-item"><span class="m-label">Total Rotations</span><span id="rotations" class="m-val">—</span></div>
+                <div class="metric-item"><span class="m-label">Landing Pitch</span><span id="angleMod" class="m-val">—</span></div>
+                <div class="metric-item"><span class="m-label">Peak Height</span><span id="peakHeight" class="m-val">—</span></div>
+                <div class="metric-item"><span class="m-label">Impact Velocity</span><span id="impactVelocity" class="m-val">—</span></div>
+                <div class="metric-item"><span class="m-label">Bounce Count</span><span id="bounceCount" class="m-val">—</span></div>
+                <div class="metric-item"><span class="m-label">Energy Retained</span><span id="energyRetained" class="m-val">—</span></div>
+                <div class="metric-item"><span class="m-label">Flip Sensitivity</span><span id="sensitivity" class="m-val">—</span></div>
+              </div>
+
+              <div class="insights-box">
+                <h4>Physics Insights</h4>
+                <p id="interpretation" class="note">Click "Launch 3D Simulation" to analyze dynamics.</p>
+              </div>
+            </div>
+
+            <!-- TAB 2: DIACONIS ANALYTICAL VS EMPIRICAL BIAS CURVE -->
+            <div id="tabDiaconis" class="tab-content">
+              <div class="tab-header">
+                <h3>Diaconis Theoretical Bias Curve (P vs α)</h3>
+                <button id="refreshDiaconisBtn" class="btn-sm">Plot Curve</button>
+              </div>
+              <p class="note">Compares analytical Diaconis formula \(P = 0.5 + \frac{1}{\pi}\arcsin(\tan\alpha)\) against Monte Carlo empirical trial data across wobble angles \(0^\circ \text{ to } 45^\circ\).</p>
+              <div class="canvas-wrap-tab">
+                <canvas id="diaconisCanvas"></canvas>
+              </div>
+            </div>
+
+            <!-- TAB 3: BASIN OF ATTRACTION MAP -->
+            <div id="tabBasin" class="tab-content">
+              <div class="tab-header">
+                <h3>Basin of Attraction (v0 vs ω0 Map)</h3>
+                <button id="generateHeatmap" class="btn-sm">Generate 35×35 Grid</button>
+              </div>
+              <p class="note">Click any pixel on the map to load its initial parameters and execute a toss!</p>
+              <div class="canvas-wrap-tab">
+                <canvas id="basinCanvas"></canvas>
+              </div>
+              <div class="heatmap-legend">
+                <span class="l-item"><span class="dot dot-cyan"></span> Heads</span>
+                <span class="l-item"><span class="dot dot-gold"></span> Tails</span>
+                <span class="l-item"><span class="dot dot-purple"></span> Edge Settle</span>
+              </div>
+            </div>
+
+            <!-- TAB 4: MONTE CARLO & STATISTICAL HISTOGRAMS -->
+            <div id="tabMonteCarlo" class="tab-content">
+              <div class="tab-header">
+                <h3>Monte Carlo & Flight Time Histogram</h3>
+                <button id="runMulti" class="btn-sm btn-accent">Run Monte Carlo</button>
+              </div>
+              <div class="mc-input-grid">
+                <label class="field"><span>Coins (2 to 10)</span><input type="number" id="coinCount" value="3" min="2" max="10" /></label>
+                <label class="field"><span>Trials</span><input type="number" id="trialCount" value="5000" min="500" max="50000" step="500" /></label>
+                <label class="field"><span>Jitter v0 (%)</span><input type="number" id="jitterV0" value="4" step="0.5" /></label>
+                <label class="field"><span>Jitter ω0 (%)</span><input type="number" id="jitterOmega" value="5" step="0.5" /></label>
+                <label class="field"><span>Jitter Wobble (%)</span><input type="number" id="jitterWobble" value="10" step="1" /></label>
+                <label class="field"><span>Correlation</span>
+                  <select id="jitterMode">
+                    <option value="independent">Independent</option>
+                    <option value="shared">Shared</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="mc-summary-box">
+                <p id="multiSummary" class="note">Ready for Monte Carlo simulation.</p>
+                <p id="multiStatus" class="note">Status: Idle</p>
+                <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+              </div>
+
+              <!-- FLIGHT TIME DENSITY HISTOGRAM CANVAS -->
+              <div class="canvas-wrap-tab">
+                <canvas id="histogramCanvas"></canvas>
+              </div>
+
+              <div class="table-wrap">
+                <table class="prob-table">
+                  <thead><tr><th>Outcome</th><th>Physics Prob</th><th>95% CI</th><th>Classic</th><th>Δ Bias</th></tr></thead>
+                  <tbody id="probTable"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- TAB 5: CHAOS DIVERGENCE INSPECTOR -->
+            <div id="tabChaos" class="tab-content">
+              <div class="tab-header">
+                <h3>Chaos & Butterfly Effect Inspector</h3>
+                <button id="runChaosBtn" class="btn-sm btn-accent">Analyze Divergence</button>
+              </div>
+              <p class="note">Compares two trajectories starting with a microscopic initial difference (\(\Delta v_0 = 0.001\text{m/s}\) or \(\Delta \alpha = 0.1^\circ\)).</p>
+              <div class="chaos-input-row">
+                <label class="field"><span>Perturbation Axis</span>
+                  <select id="chaosAxis">
+                    <option value="v0">Velocity (Δv0 = 0.001 m/s)</option>
+                    <option value="wobble">Wobble Angle (Δα = 0.1°)</option>
+                    <option value="omega">Spin Speed (Δω0 = 0.1 rad/s)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="canvas-wrap-tab">
+                <canvas id="chaosCanvas"></canvas>
+              </div>
+              <div id="chaosReport" class="insights-box">
+                <p class="note">Run analysis to measure chaos trajectory divergence.</p>
+              </div>
+            </div>
+
+            <!-- TAB 6: INTERACTIVE CHALLENGE MODE -->
+            <div id="tabChallenge" class="tab-content">
+              <div class="tab-header">
+                <h3>Target Landing Challenge</h3>
+                <button id="newChallengeBtn" class="btn-sm">New Challenge</button>
+              </div>
+              <div class="challenge-card">
+                <span class="sub-label">Target Goal</span>
+                <h4 id="challengeTargetText">Land HEADS with Flight Time between 0.70s and 0.85s!</h4>
+                <div class="score-row">
+                  <span>Score: <strong id="challengeScore">0</strong></span>
+                  <span>Streak: <strong id="challengeStreak">0</strong></span>
+                </div>
+                <p id="challengeFeedback" class="note">Adjust parameters on the left and launch to attempt!</p>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
